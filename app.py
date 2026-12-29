@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from dotenv import load_dotenv
@@ -6,9 +6,7 @@ import psycopg
 from psycopg.rows import dict_row
 import os
 
-# =====================================================
-# 1. CONFIGURATION
-# =====================================================
+
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
@@ -41,9 +39,7 @@ REQUIRED_DB_VARS = [
 ]
 
 
-# =====================================================
-# 2. DATABASE CONNECTION
-# =====================================================
+
 
 def get_db_connection():
     missing = [key for key in REQUIRED_DB_VARS if not os.getenv(key)]
@@ -63,9 +59,6 @@ def get_db_connection():
     )
 
 
-# =====================================================
-# 3. CREATE TABLE
-# =====================================================
 
 def create_table():
     with get_db_connection() as con:
@@ -84,9 +77,6 @@ def create_table():
         )
 
 
-# =====================================================
-# 4. COMMON HELPERS
-# =====================================================
 
 def validate_game_data(data):
     if not isinstance(data, dict):
@@ -137,10 +127,6 @@ def database_error_response(action, exc):
     }), 500
 
 
-# =====================================================
-# 5. HOME / SERVER HEALTH
-# =====================================================
-
 @app.route("/", methods=["GET"])
 def home():
     return jsonify({
@@ -149,10 +135,6 @@ def home():
         "api": "/api/test-db",
     }), 200
 
-
-# =====================================================
-# 6. DATABASE TEST
-# =====================================================
 
 @app.route("/api/test-db", methods=["GET"])
 def test_database():
@@ -195,10 +177,6 @@ def test_database():
         return database_error_response("Database test", exc)
 
 
-# =====================================================
-# 7. SAVE GAME
-# =====================================================
-
 @app.route("/api/save-game", methods=["POST"])
 def save_game():
     game_data, error = validate_game_data(request.get_json(silent=True))
@@ -231,9 +209,7 @@ def save_game():
         return database_error_response("Saving game", exc)
 
 
-# =====================================================
-# 8. GET ALL GAMES
-# =====================================================
+
 
 @app.route("/api/games", methods=["GET"])
 def get_all_games():
@@ -253,9 +229,7 @@ def get_all_games():
         return database_error_response("Fetching games", exc)
 
 
-# =====================================================
-# 9. GET ONE GAME
-# =====================================================
+
 
 @app.route("/api/game/<int:game_id>", methods=["GET"])
 def get_game(game_id):
@@ -275,9 +249,6 @@ def get_game(game_id):
         return database_error_response("Fetching game", exc)
 
 
-# =====================================================
-# 10. UPDATE GAME
-# =====================================================
 
 @app.route("/api/update-game/<int:game_id>", methods=["PUT"])
 def update_game(game_id):
@@ -319,9 +290,7 @@ def update_game(game_id):
         return database_error_response("Updating game", exc)
 
 
-# =====================================================
-# 11. DELETE GAME
-# =====================================================
+
 
 @app.route("/api/delete-game/<int:game_id>", methods=["DELETE"])
 def delete_game(game_id):
@@ -345,9 +314,6 @@ def delete_game(game_id):
         return database_error_response("Deleting game", exc)
 
 
-# =====================================================
-# 12. START SERVER
-# =====================================================
 
 if __name__ == "__main__":
     print("\nStarting XO Battle Flask backend...")
@@ -369,7 +335,7 @@ if __name__ == "__main__":
         debug=True,
         use_reloader=False,
     )
-=======
+
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from dotenv import load_dotenv
@@ -377,9 +343,6 @@ import psycopg
 from psycopg.rows import dict_row
 import os
 
-# =====================================================
-# 1. CONFIGURATION
-# =====================================================
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
@@ -412,9 +375,7 @@ REQUIRED_DB_VARS = [
 ]
 
 
-# =====================================================
-# 2. DATABASE CONNECTION
-# =====================================================
+
 
 def get_db_connection():
     missing = [key for key in REQUIRED_DB_VARS if not os.getenv(key)]
@@ -434,9 +395,7 @@ def get_db_connection():
     )
 
 
-# =====================================================
-# 3. CREATE TABLE
-# =====================================================
+
 
 def create_table():
     with get_db_connection() as con:
@@ -455,9 +414,7 @@ def create_table():
         )
 
 
-# =====================================================
-# 4. COMMON HELPERS
-# =====================================================
+
 
 def validate_game_data(data):
     if not isinstance(data, dict):
@@ -508,9 +465,7 @@ def database_error_response(action, exc):
     }), 500
 
 
-# =====================================================
-# 5. HOME / SERVER HEALTH
-# =====================================================
+
 
 @app.route("/", methods=["GET"])
 def home():
@@ -521,9 +476,7 @@ def home():
     }), 200
 
 
-# =====================================================
-# 6. DATABASE TEST
-# =====================================================
+
 
 @app.route("/api/test-db", methods=["GET"])
 def test_database():
@@ -566,9 +519,7 @@ def test_database():
         return database_error_response("Database test", exc)
 
 
-# =====================================================
-# 7. SAVE GAME
-# =====================================================
+
 
 @app.route("/api/save-game", methods=["POST"])
 def save_game():
@@ -602,9 +553,7 @@ def save_game():
         return database_error_response("Saving game", exc)
 
 
-# =====================================================
-# 8. GET ALL GAMES
-# =====================================================
+
 
 @app.route("/api/games", methods=["GET"])
 def get_all_games():
@@ -624,9 +573,7 @@ def get_all_games():
         return database_error_response("Fetching games", exc)
 
 
-# =====================================================
-# 9. GET ONE GAME
-# =====================================================
+
 
 @app.route("/api/game/<int:game_id>", methods=["GET"])
 def get_game(game_id):
@@ -645,10 +592,6 @@ def get_game(game_id):
     except Exception as exc:
         return database_error_response("Fetching game", exc)
 
-
-# =====================================================
-# 10. UPDATE GAME
-# =====================================================
 
 @app.route("/api/update-game/<int:game_id>", methods=["PUT"])
 def update_game(game_id):
@@ -690,9 +633,7 @@ def update_game(game_id):
         return database_error_response("Updating game", exc)
 
 
-# =====================================================
-# 11. DELETE GAME
-# =====================================================
+
 
 @app.route("/api/delete-game/<int:game_id>", methods=["DELETE"])
 def delete_game(game_id):
@@ -716,9 +657,7 @@ def delete_game(game_id):
         return database_error_response("Deleting game", exc)
 
 
-# =====================================================
-# 12. START SERVER
-# =====================================================
+
 
 if __name__ == "__main__":
     print("\nStarting XO Battle Flask backend...")
@@ -740,4 +679,4 @@ if __name__ == "__main__":
         debug=True,
         use_reloader=False,
     )
->>>>>>> d6078db3f86ae1d1c8e56cc2e11aa502330ab392
+

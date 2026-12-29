@@ -1,3 +1,9 @@
+
+Flask
+Flask-Cors
+python-dotenv
+psycopg[binary]
+
 Flask
 Flask-Cors
 python-dotenv
