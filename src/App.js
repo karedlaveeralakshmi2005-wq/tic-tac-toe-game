@@ -5,11 +5,9 @@ import "./App.css";
 // ==========================================
 // 1. FLASK BACKEND API URL
 // ==========================================
-
-const API_URL = (
+const API_URL =
     process.env.REACT_APP_API_URL ||
-    "http://127.0.0.1:5000/api"
-).replace(/\/+$/, "");
+    "https://tic-tac-toe-game-o57f.onrender.com/api";
 
 // ==========================================
 // 2. WINNING COMBINATIONS
