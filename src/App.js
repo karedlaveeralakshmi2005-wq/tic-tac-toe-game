@@ -6,7 +6,6 @@ import "./App.css";
 // 1. FLASK BACKEND API URL
 // ==========================================
 
-// Add /api automatically if it is missing.
 const configuredApiUrl =
     process.env.REACT_APP_API_URL ||
     "https://tic-tac-toe-game-o57f.onrender.com/api";
@@ -83,12 +82,14 @@ async function handleApiResponse(response) {
 // ==========================================
 
 function App() {
+
     // Game states
     const [board, setBoard] = useState(Array(9).fill(null));
     const [currentPlayer, setCurrentPlayer] = useState("X");
 
-    const [playerX, setPlayerX] = useState("Player X");
-    const [playerO, setPlayerO] = useState("Player O");
+    // Players enter their names manually
+    const [playerX, setPlayerX] = useState("");
+    const [playerO, setPlayerO] = useState("");
 
     const [winner, setWinner] = useState(null);
     const [gameOver, setGameOver] = useState(false);
@@ -127,10 +128,12 @@ function App() {
             }
 
             setHistory(data.games);
+
         } catch (err) {
             setError(
                 "Unable to load game history: " + err.message
             );
+
         } finally {
             setLoading(false);
         }
@@ -173,17 +176,15 @@ function App() {
                 data.message || "Game result saved successfully!"
             );
 
-            // Clear failed game after successful save
             setRetryGame(null);
 
-            // Refresh database records
             await getGameHistory();
 
         } catch (err) {
             setStatus("Game finished, but saving failed.");
             setError(err.message);
 
-            // Keep game data for retry
+            // Keep data so the player can retry
             setRetryGame(gameData);
 
         } finally {
@@ -206,6 +207,7 @@ function App() {
     // ==========================================
 
     async function handleSquareClick(index) {
+
         if (
             board[index] !== null ||
             gameOver ||
@@ -215,13 +217,27 @@ function App() {
             return;
         }
 
+        // Read manually entered player names
         const nameX = playerX.trim();
         const nameO = playerO.trim();
 
+        // Validate player names
         if (!nameX || !nameO) {
-            setStatus("Enter both player names first.");
+            setStatus(
+                "Please enter both player names before playing."
+            );
             return;
         }
+
+        if (nameX.toLowerCase() === nameO.toLowerCase()) {
+            setStatus(
+                "Please enter different names for both players."
+            );
+            return;
+        }
+
+        setStatus("");
+        setError("");
 
         // Update board
         const newBoard = [...board];
@@ -233,13 +249,13 @@ function App() {
         const gameWinner = calculateWinner(newBoard);
 
         if (gameWinner) {
+
             const winningPlayer =
                 gameWinner === "X" ? nameX : nameO;
 
             setWinner(winningPlayer);
             setGameOver(true);
 
-            // Prevent duplicate saving
             gameFinishedRef.current = true;
 
             setStatus(`${winningPlayer} wins!`);
@@ -261,6 +277,7 @@ function App() {
         );
 
         if (isDraw) {
+
             setWinner("Draw");
             setGameOver(true);
 
@@ -290,6 +307,7 @@ function App() {
     // ==========================================
 
     function restartGame() {
+
         if (saving) return;
 
         // Do not lose an unsaved game
@@ -311,6 +329,8 @@ function App() {
 
         // Allow the next game to be saved
         gameFinishedRef.current = false;
+
+        // Player names remain available for the next game
     }
 
     // ==========================================
@@ -318,6 +338,7 @@ function App() {
     // ==========================================
 
     async function deleteGame(id) {
+
         const confirmed = window.confirm(
             "Are you sure you want to delete this game?"
         );
@@ -348,6 +369,7 @@ function App() {
             setError(
                 "Unable to delete game: " + err.message
             );
+
         } finally {
             setDeletingId(null);
         }
@@ -378,9 +400,12 @@ function App() {
                 <section className="player-section">
 
                     <div>
-                        <label>Player X</label>
+                        <label htmlFor="playerX">
+                            Player X Name
+                        </label>
 
                         <input
+                            id="playerX"
                             type="text"
                             value={playerX}
                             maxLength={100}
@@ -390,14 +415,17 @@ function App() {
                             disabled={
                                 board.some(Boolean) || gameOver
                             }
-                            placeholder="Enter Player X name"
+                            placeholder="Enter first player's name"
                         />
                     </div>
 
                     <div>
-                        <label>Player O</label>
+                        <label htmlFor="playerO">
+                            Player O Name
+                        </label>
 
                         <input
+                            id="playerO"
                             type="text"
                             value={playerO}
                             maxLength={100}
@@ -407,7 +435,7 @@ function App() {
                             disabled={
                                 board.some(Boolean) || gameOver
                             }
-                            placeholder="Enter Player O name"
+                            placeholder="Enter second player's name"
                         />
                     </div>
 
@@ -424,8 +452,8 @@ function App() {
                                 : `${winner} Wins!`
                             : `${
                                 currentPlayer === "X"
-                                    ? playerX
-                                    : playerO
+                                    ? playerX.trim() || "Player X"
+                                    : playerO.trim() || "Player O"
                             }'s Turn`
                         }
                     </h2>
