@@ -1,12 +1,15 @@
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import "./App.css";
 
 // ==========================================
 // 1. FLASK BACKEND API URL
 // ==========================================
 
-const API_URL = "http://127.0.0.1:5000/api";
+const API_URL = (
+    process.env.REACT_APP_API_URL ||
+    "http://127.0.0.1:5000/api"
+).replace(/\/+$/, "");
 
 // ==========================================
 // 2. WINNING COMBINATIONS
@@ -28,11 +31,7 @@ const winningConditions = [
 // ==========================================
 
 function calculateWinner(board) {
-
-    for (const condition of winningConditions) {
-
-        const [a, b, c] = condition;
-
+    for (const [a, b, c] of winningConditions) {
         if (
             board[a] &&
             board[a] === board[b] &&
@@ -46,190 +45,177 @@ function calculateWinner(board) {
 }
 
 // ==========================================
-// 4. MAIN APP COMPONENT
+// 4. HANDLE API RESPONSES
+// ==========================================
+
+async function handleApiResponse(response) {
+    const text = await response.text();
+
+    let data;
+
+    try {
+        data = text ? JSON.parse(text) : {};
+    } catch {
+        throw new Error(
+            `Server returned an invalid response (HTTP ${response.status}).`
+        );
+    }
+
+    if (!response.ok) {
+        throw new Error(
+            data.error ||
+            data.message ||
+            `Request failed with status ${response.status}`
+        );
+    }
+
+    return data;
+}
+
+// ==========================================
+// 5. MAIN APP COMPONENT
 // ==========================================
 
 function App() {
-
     // Game states
-    const [board, setBoard] = useState(
-        Array(9).fill(null)
-    );
-
+    const [board, setBoard] = useState(Array(9).fill(null));
     const [currentPlayer, setCurrentPlayer] = useState("X");
 
     const [playerX, setPlayerX] = useState("Player X");
-
     const [playerO, setPlayerO] = useState("Player O");
 
     const [winner, setWinner] = useState(null);
-
     const [gameOver, setGameOver] = useState(false);
 
     // Database states
     const [history, setHistory] = useState([]);
-
     const [loading, setLoading] = useState(false);
-
     const [saving, setSaving] = useState(false);
 
     // Message states
     const [status, setStatus] = useState("");
-
     const [error, setError] = useState("");
 
+    // Prevent duplicate game submissions
+    const gameFinishedRef = useRef(false);
+
+    // Store failed game data for retry
+    const lastGameRef = useRef(null);
+
     // ==========================================
-    // 5. FETCH ALL GAME HISTORY
+    // 6. FETCH GAME HISTORY
     // ==========================================
 
     async function getGameHistory() {
-
         setLoading(true);
-
         setError("");
 
         try {
+            const response = await fetch(`${API_URL}/games`);
 
-            const response = await fetch(
-                `${API_URL}/games`
-            );
+            const data = await handleApiResponse(response);
 
-            const data = await response.json();
-
-            if (!response.ok) {
-
-                throw new Error(
-                    data.error || "Unable to load game history"
-                );
+            if (!Array.isArray(data.games)) {
+                throw new Error("Invalid game history response.");
             }
 
-            // Important: Flask returns games inside data.games
-            setHistory(
-                Array.isArray(data.games) ? data.games : []
-            );
+            setHistory(data.games);
 
         } catch (err) {
-
             setError(
-                "Backend connection failed: " + err.message
+                "Unable to load game history: " + err.message
             );
-
         } finally {
-
             setLoading(false);
-
         }
     }
 
     // ==========================================
-    // 6. LOAD HISTORY WHEN APP OPENS
+    // 7. LOAD HISTORY WHEN APP OPENS
     // ==========================================
 
     useEffect(() => {
-
         getGameHistory();
-
     }, []);
 
     // ==========================================
-    // 7. SAVE GAME TO POSTGRESQL
+    // 8. SAVE GAME TO POSTGRESQL
     // ==========================================
 
-    async function saveGame(result, winningPlayer) {
-
+    async function saveGame(gameData) {
         setSaving(true);
-
         setStatus("Saving game result...");
-
         setError("");
 
-        const gameData = {
-
-            player_x: playerX.trim(),
-
-            player_o: playerO.trim(),
-
-            winner: winningPlayer,
-
-            result: result
-
-        };
-
         try {
-
             const response = await fetch(
                 `${API_URL}/save-game`,
                 {
                     method: "POST",
-
                     headers: {
                         "Content-Type": "application/json"
                     },
-
                     body: JSON.stringify(gameData)
                 }
             );
 
-            const data = await response.json();
-
-            if (!response.ok) {
-
-                throw new Error(
-                    data.error || "Unable to save game"
-                );
-            }
+            const data = await handleApiResponse(response);
 
             setStatus(
-                "Game result saved successfully!"
+                data.message || "Game result saved successfully!"
             );
 
-            // Refresh database history
+            lastGameRef.current = null;
+
+            // Refresh history after saving
             await getGameHistory();
 
         } catch (err) {
-
-            setStatus(
-                "Game finished, but saving failed."
-            );
-
+            setStatus("Game finished, but saving failed.");
             setError(err.message);
 
+            // Keep the game data available for retry
+            lastGameRef.current = gameData;
+
         } finally {
-
             setSaving(false);
-
         }
     }
 
     // ==========================================
-    // 8. HANDLE SQUARE CLICK
+    // 9. RETRY FAILED GAME SAVE
+    // ==========================================
+
+    async function retrySaveGame() {
+        if (!lastGameRef.current || saving) return;
+
+        await saveGame(lastGameRef.current);
+    }
+
+    // ==========================================
+    // 10. HANDLE SQUARE CLICK
     // ==========================================
 
     async function handleSquareClick(index) {
-
         if (
             board[index] !== null ||
             gameOver ||
-            saving
+            saving ||
+            gameFinishedRef.current
         ) {
             return;
         }
 
-        if (
-            !playerX.trim() ||
-            !playerO.trim()
-        ) {
+        const nameX = playerX.trim();
+        const nameO = playerO.trim();
 
-            setStatus(
-                "Enter both player names first."
-            );
-
+        if (!nameX || !nameO) {
+            setStatus("Enter both player names first.");
             return;
         }
 
-        // Create new board
+        // Create updated board
         const newBoard = [...board];
-
         newBoard[index] = currentPlayer;
 
         setBoard(newBoard);
@@ -238,42 +224,46 @@ function App() {
         const gameWinner = calculateWinner(newBoard);
 
         if (gameWinner) {
-
             const winningPlayer =
-                gameWinner === "X"
-                    ? playerX.trim()
-                    : playerO.trim();
+                gameWinner === "X" ? nameX : nameO;
 
             setWinner(winningPlayer);
-
             setGameOver(true);
+            gameFinishedRef.current = true;
 
-            setStatus(
-                `${winningPlayer} wins!`
-            );
+            setStatus(`${winningPlayer} wins!`);
 
-            await saveGame("Win", winningPlayer);
+            const gameData = {
+                player_x: nameX,
+                player_o: nameO,
+                winner: winningPlayer,
+                result: "Win"
+            };
 
+            await saveGame(gameData);
             return;
         }
 
         // Check draw
-        if (
-            newBoard.every(
-                square => square !== null
-            )
-        ) {
+        const isDraw = newBoard.every(
+            square => square !== null
+        );
 
+        if (isDraw) {
             setWinner("Draw");
-
             setGameOver(true);
+            gameFinishedRef.current = true;
 
-            setStatus(
-                "The game is a draw!"
-            );
+            setStatus("The game is a draw!");
 
-            await saveGame("Draw", "Draw");
+            const gameData = {
+                player_x: nameX,
+                player_o: nameO,
+                winner: "Draw",
+                result: "Draw"
+            };
 
+            await saveGame(gameData);
             return;
         }
 
@@ -284,34 +274,31 @@ function App() {
     }
 
     // ==========================================
-    // 9. RESTART GAME
+    // 11. RESTART GAME
     // ==========================================
 
     function restartGame() {
-
         if (saving) return;
 
-        setBoard(
-            Array(9).fill(null)
-        );
-
+        setBoard(Array(9).fill(null));
         setCurrentPlayer("X");
 
         setWinner(null);
-
         setGameOver(false);
 
         setStatus("");
-
         setError("");
+
+        // Allow the next game to be saved
+        gameFinishedRef.current = false;
+        lastGameRef.current = null;
     }
 
     // ==========================================
-    // 10. DELETE GAME FROM DATABASE
+    // 12. DELETE GAME FROM DATABASE
     // ==========================================
 
     async function deleteGame(id) {
-
         const confirmed = window.confirm(
             "Are you sure you want to delete this game?"
         );
@@ -319,9 +306,9 @@ function App() {
         if (!confirmed) return;
 
         setError("");
+        setStatus("");
 
         try {
-
             const response = await fetch(
                 `${API_URL}/delete-game/${id}`,
                 {
@@ -329,14 +316,7 @@ function App() {
                 }
             );
 
-            const data = await response.json();
-
-            if (!response.ok) {
-
-                throw new Error(
-                    data.error || "Unable to delete game"
-                );
-            }
+            const data = await handleApiResponse(response);
 
             setStatus(
                 data.message || "Game deleted successfully!"
@@ -345,29 +325,25 @@ function App() {
             await getGameHistory();
 
         } catch (err) {
-
-            setError(err.message);
-
+            setError("Unable to delete game: " + err.message);
         }
     }
 
     // ==========================================
-    // 11. RETURN UI
+    // 13. RETURN UI
     // ==========================================
 
     return (
-
         <div className="app">
 
             {/* Header */}
 
             <header className="header">
-
                 <h1>TIC-TAC-TOE</h1>
-                <h1><span className="highlight">BATTLE</span></h1>
-
+                <h1>
+                    <span className="highlight">BATTLE</span>
+                </h1>
                 <p>Challenge Your Friend!</p>
-
             </header>
 
             <main className="container">
@@ -377,7 +353,6 @@ function App() {
                 <section className="player-section">
 
                     <div>
-
                         <label>Player X</label>
 
                         <input
@@ -387,14 +362,12 @@ function App() {
                             onChange={(e) =>
                                 setPlayerX(e.target.value)
                             }
-                            disabled={board.some(Boolean)}
+                            disabled={board.some(Boolean) || gameOver}
                             placeholder="Enter Player X name"
                         />
-
                     </div>
 
                     <div>
-
                         <label>Player O</label>
 
                         <input
@@ -404,10 +377,9 @@ function App() {
                             onChange={(e) =>
                                 setPlayerO(e.target.value)
                             }
-                            disabled={board.some(Boolean)}
+                            disabled={board.some(Boolean) || gameOver}
                             placeholder="Enter Player O name"
                         />
-
                     </div>
 
                 </section>
@@ -417,18 +389,16 @@ function App() {
                 <section className="game-section">
 
                     <h2>
-
                         {winner
                             ? winner === "Draw"
                                 ? "It's a Draw!"
                                 : `${winner} Wins!`
-
-                            : `${currentPlayer === "X"
-                                ? playerX
-                                : playerO
-                            }'s Turn`
+                            : `${
+                                currentPlayer === "X"
+                                    ? playerX
+                                    : playerO
+                              }'s Turn`
                         }
-
                     </h2>
 
                     {/* Game Board */}
@@ -436,7 +406,6 @@ function App() {
                     <div className="board">
 
                         {board.map((square, index) => (
-
                             <button
                                 key={index}
                                 className={`square ${square || ""}`}
@@ -451,7 +420,6 @@ function App() {
                             >
                                 {square}
                             </button>
-
                         ))}
 
                     </div>
@@ -468,26 +436,32 @@ function App() {
                             New Game
                         </button>
 
+                        {lastGameRef.current && (
+                            <button
+                                className="restart-btn"
+                                onClick={retrySaveGame}
+                                disabled={saving}
+                            >
+                                {saving ? "Saving..." : "Retry Save"}
+                            </button>
+                        )}
+
                     </div>
 
                     {/* Status Message */}
 
                     {status && (
-
                         <p className="status">
                             {status}
                         </p>
-
                     )}
 
                     {/* Error Message */}
 
                     {error && (
-
                         <p className="error">
                             {error}
                         </p>
-
                     )}
 
                 </section>
@@ -528,7 +502,6 @@ function App() {
                             <table>
 
                                 <thead>
-
                                     <tr>
                                         <th>ID</th>
                                         <th>Player X</th>
@@ -537,27 +510,20 @@ function App() {
                                         <th>Result</th>
                                         <th>Action</th>
                                     </tr>
-
                                 </thead>
 
                                 <tbody>
 
                                     {history.map((game) => (
-
                                         <tr key={game.id}>
 
                                             <td>{game.id}</td>
-
                                             <td>{game.player_x}</td>
-
                                             <td>{game.player_o}</td>
-
                                             <td>{game.winner}</td>
-
                                             <td>{game.result}</td>
 
                                             <td>
-
                                                 <button
                                                     className="delete-btn"
                                                     onClick={() =>
@@ -566,11 +532,9 @@ function App() {
                                                 >
                                                     Delete
                                                 </button>
-
                                             </td>
 
                                         </tr>
-
                                     ))}
 
                                 </tbody>
@@ -588,11 +552,9 @@ function App() {
             {/* Footer */}
 
             <footer>
-
                 <p>
                     XO Battle | React + Python Flask + PostgreSQL
                 </p>
-
             </footer>
 
         </div>
@@ -600,26 +562,3 @@ function App() {
 }
 
 export default App;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
- 
